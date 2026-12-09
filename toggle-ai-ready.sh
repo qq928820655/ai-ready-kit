@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # toggle-ai-ready.sh — .ai-ready 规则一键替换 / 一键还原
-# version: 2026120904
+# version: 2026120905
 #
 # 托管：仓库里放脚本 + 载荷包，服务器上一条命令安装（监控随安装自动开启）:
 #   curl -fsSL <URL_BASE>/toggle-ai-ready.sh | sh              # 安装 → 进菜单
@@ -77,7 +77,7 @@ URL_BASE="${AIREADY_URL_BASE:-$DEFAULT_BASE}"
 BASE_CACHE="$KIT_DIR/.base"
 SCRIPT_NAME="toggle-ai-ready.sh"
 PAYLOAD_NAME="ai-ready-payload.tar.gz"
-VERSION="2026120904"
+VERSION="2026120905"
 UPDATE_TTL="${AIREADY_UPDATE_TTL:-600}"
 
 C_G='\033[32m'; C_Y='\033[33m'; C_R='\033[31m'; C_B='\033[36m'; C_0='\033[0m'
@@ -181,6 +181,9 @@ fetch_file() {
     if [ -n "${AIREADY_URL_BASE:-}" ]; then
         bases=("$AIREADY_URL_BASE")
     else
+        # PREFER_BASE 是内部"优先试某源"（主通道重取），仍要保留镜像兜底：
+        # 直接改 AIREADY_URL_BASE 会让 raw 抖动一次就整体失败，镜像形同虚设
+        [ -n "${PREFER_BASE:-}" ] && bases+=("$PREFER_BASE")
         [ -s "$BASE_CACHE" ] && bases+=("$(head -1 "$BASE_CACHE")")
         bases+=("$DEFAULT_BASE" "${MIRROR_BASES[@]}")
     fi
@@ -244,7 +247,7 @@ do_install() {
        && [ "${URL_BASE:-}" != "$DEFAULT_BASE" ] && ! ver_gt "$newv" "$cur"; then
         say "命中的源只给到 v$newv（当前 v$cur），回主通道重取"
         rm -f "$BASE_CACHE" "$stmp" "$ptmp"
-        AIREADY_URL_BASE="$DEFAULT_BASE" dl_pair
+        PREFER_BASE="$DEFAULT_BASE" dl_pair
         newv="$(script_ver)"
     fi
 

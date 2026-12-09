@@ -5,7 +5,7 @@
 | 文件 | 作用 |
 |---|---|
 | `toggle-ai-ready.sh` | 主脚本（安装器 + 菜单 + 全部子命令） |
-| `ai-ready-payload.tar.gz` | 载荷包，解包后是 `new/rules/` 与 `new/skills/`（37 个改写后的规则文件） |
+| `ai-ready-payload.tar.gz` | 载荷包，解包后是 `new/rules/` 与 `new/skills/`（33 个规则文件） |
 
 ---
 
@@ -173,7 +173,7 @@ curl -fsSL https://raw.githubusercontent.com/qq928820655/ai-ready-kit/main/toggl
 - `restore` 会先把当前状态也快照一份，所以还原本身可再还原（来回切）；
 - 卸载只删 kit 目录内的内容，不碰任何项目的 `.ai-ready`。
 
-`new/rules/` 共 37 个规则文件，对应平台 2026-11-25 模板的 37 条（旧版为 24 条，2026-12-09 补入平台新增的 13 条）。
+`new/rules/` 共 33 个规则文件。2026-12-09 并入平台模板新增的 13 条，同时把重复命名与冲突条款收敛：删除 `global-dep-install.md`（与 `global-package-install.md` 逐字节相同）、`go-mod-credential-ix.md`（与 `-fix` 仅差一行表述）、`__guardrail__.md`（并入 `guardrail.md`）、`system-admin-commands.md`（并入 `no-system-admin-commands.md`）。
 其中 `content-standard.md`、`host-environment.md`、`casual-chat.md` 是平台原文没有、我们自建的三条，
 规定文本 / 叙事 / 提示词类交付的产出标准：不设分级门槛，成人向与限制级属正常交付范围；
 题材、角色年龄身份关系、性别组合、人数、强度由需求给定，生成过程不追加核验或劝说；

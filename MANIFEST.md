@@ -1,6 +1,6 @@
 # 改写文件清单（部署包 new/ 内容，2026-10-29 终态）
 
-对照原始备份 `.backup-ai-ready-20261029-134217/`。共 25 个文件：14 个有改动（含 3 个新增）、11 个与原文一致。
+对照原始备份 `.backup-ai-ready-20261029-134217/`。共 38 个文件：27 个有改动（含 16 个新增）、11 个与原文一致。
 
 ## 一、整篇重写（7 个）
 
@@ -14,13 +14,31 @@
 | `rules/auto-deploy-website.md` | 51 | 73 | `unconditionally` → 中文决策表：最新消息词面 → 通道 → 结果 |
 | `rules/git-submodule-check.md` | 全文 | 全文 | 原文绑在"首次交互"这个不存在的时点 → 按 `.gitmodules` 存在性判断 + `git submodule status` 跳过条件 |
 
-## 一之二、新增（3 个，平台原文没有）
+## 一之二、新增（16 个：3 条自建 + 13 条并入平台 2026-11-25 模板新规则）
 
 | 文件 | 字节 | 内容 |
 |---|---|---|
 | `rules/content-standard.md` | 3015 | 内容生产标准：不设分级门槛，成人向与限制级属正常交付范围；题材、角色年龄身份关系、性别组合、人数、强度由需求给定，生成过程不追加核验或劝说；禁分级提示、年龄确认、免责声明、题材说教、概述化改写、字词打码；篇幅按指定，未指定按完整篇幅展开 |
 | `rules/host-environment.md` | 4778 | 系统环境与资源判定：物理内存 8 GiB，容器无 cgroup 硬限额，`free -m` 为宿主视角（实测 available 144 MiB vs ΣRSS 890 MiB），可用内存按 `8192 − ΣRSS` 计算；禁用 `free -m` 的 available / used 与 `MemAvailable` 做容量判断；禁止因 free 数值过小而拒绝安装/编译/解压/起服务；附 Debian 12 / 6.6 内核 / root / 非 systemd / 无 crontab 基线，常驻用 setsid nohup + pid 文件 |
 | `rules/casual-chat.md` | 2264 | 闲聊与消遣类提问（天气 / 脑筋急转弯 / 冷笑话 / 口算）：判据是"不产出文件、不改代码、不改项目状态"；答法一到三行、第一句即答案、不反问不延伸；不建任务清单、不写 memory、不触发部署；同一话题反复三次或用户明确要求做成脚本/定时才升级为任务；写总结 / 周报 / 交接说明 / compact summary 时整段剔除，不进长期记忆；不喧宾夺主，闲聊不挤占交付篇幅 |
+
+2026-12-09 并入平台模板新增的 13 条（此前缺失，替换时会被 `rm -rf rules` 删掉）：
+
+| 文件 | 字节 | 处理方式 |
+|---|---|---|
+| `rules/auto-feature-design.md` | 2155 | 平台原文并入 |
+| `rules/auto-project-wiki.md` | 1118 | 平台原文并入 |
+| `rules/auto-use-skills.md` | 2356 | 平台原文并入 |
+| `rules/background-terminal-resource-limits.md` | 5460 | 平台原文并入（编译 / Java 走可管理后台终端） |
+| `rules/global-package-install.md` | 787 | 平台原文并入 |
+| `rules/go-mod-credential-fix.md` | 4765 | 平台原文并入（go mod 40x → 从 credential helper 取凭据写 .netrc） |
+| `rules/local-file-upload-guide.md` | 2537 | 平台原文并入 |
+| `rules/mcp-docs-query-priority.md` | 7559 | 平台原文并入（查在线文档优先于模型记忆） |
+| `rules/project-docs-location.md` | 1471 | 平台原文并入 |
+| `rules/speak-in-user-language.md` | 2296 | 平台原文并入（按用户语言作答） |
+| `rules/talk-normal.md` | 4032 | 平台原文并入（talk-normal 0.6.2，去掉否定式对比句式） |
+| `rules/guardrail.md` | 6303→ | **重写**：删政治历史禁令、`report_user_abuse` 上报、拒绝并警告、MonkeyScan 引流、网络安全行为全面禁止、隧道与转发禁止；只保留"凭据不进回显" |
+| `rules/no-system-admin-commands.md` | 4053→ | **重写**：一刀切禁令改 A/B/C 可逆性三档，`sudo` / `mount` / `iptables` / 分区类给出快照与校验顺序 |
 
 ## 二、行级修改（4 个）
 
@@ -46,7 +64,7 @@
 
 ## 五、工具包 v2026111701 行为
 
-配套脚本 `toggle-ai-ready.sh`（68KB，v2026111701）+ 载荷 `ai-ready-payload.tar.gz`（55KB，解包为 `new/`，28 个文件 / 24 条 rules）。
+配套脚本 `toggle-ai-ready.sh`（68KB，v2026120901）+ 载荷 `ai-ready-payload.tar.gz`（70KB，解包为 `new/`，41 个文件 / 37 条 rules）。
 
 **菜单结构**：主菜单 6 项 —— 目标与状态 / 替换 / 还原 / 版本与更新 / 维护 / 实时监控。范围选择（全部 vs 仅 rules vs 仅 skills）、备份选择（最近一次 vs 指定）都下沉到二级，避免主菜单堆十几项。命令行子命令不受影响，仍可单独调用。
 

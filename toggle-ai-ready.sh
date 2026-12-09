@@ -251,6 +251,15 @@ do_install() {
         newv="$(script_ver)"
     fi
 
+    # 走完上面两张兜底后仍比"正在运行的这一份"旧，说明所有源都在回缓存旧版
+    # （raw 边缘缓存不认 ?cb，实测复现）。这种情况宁可留用当前脚本，也不把版本往回带：
+    # 引导代码本来就是从远端取的最新那份，用它覆盖 $stmp 后照常落盘与解包。
+    if [ -n "${newv:-}" ] && ! ver_gt "$newv" "$VERSION" && [ "$newv" != "$VERSION" ]; then
+        warn "所有源只给到 v$newv（当前 v$VERSION），判定为 CDN 缓存滞后，保留当前脚本"
+        cat "${BASH_SOURCE[0]:-$0}" > "$stmp"
+        newv="$VERSION"
+    fi
+
     mv -f "$stmp" "$kit/$SCRIPT_NAME"
     chmod +x "$kit/$SCRIPT_NAME"
     unpack_payload "$ptmp"

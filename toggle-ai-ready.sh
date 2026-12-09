@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # toggle-ai-ready.sh — .ai-ready 规则一键替换 / 一键还原
-# version: 2026120903
+# version: 2026120904
 #
 # 托管：仓库里放脚本 + 载荷包，服务器上一条命令安装（监控随安装自动开启）:
 #   curl -fsSL <URL_BASE>/toggle-ai-ready.sh | sh              # 安装 → 进菜单
@@ -61,6 +61,9 @@ case "${BASH_SOURCE[0]:-}" in /tmp/aiready-toggle*) trap 'rm -f "${BASH_SOURCE[0
 NEW_DIR="$KIT_DIR/new"
 BACKUP_ROOT="$KIT_DIR/backups"
 MARKER_DIR="$BACKUP_ROOT/.markers"
+# 备份快照封存用的密钥：脚本自己生成，600 权限，落在 KIT 目录之外
+ARCHIVE_KEY="${AIREADY_ARCHIVE_KEY:-$HOME/.ai-ready-archive.key}"
+ARCHIVE_ITER=600000
 STATE_FILE="$KIT_DIR/.installed"
 CHECK_CACHE="$KIT_DIR/.updatecheck"
 SEARCH_ROOT="${SEARCH_ROOT:-}"
@@ -74,7 +77,7 @@ URL_BASE="${AIREADY_URL_BASE:-$DEFAULT_BASE}"
 BASE_CACHE="$KIT_DIR/.base"
 SCRIPT_NAME="toggle-ai-ready.sh"
 PAYLOAD_NAME="ai-ready-payload.tar.gz"
-VERSION="2026120903"
+VERSION="2026120904"
 UPDATE_TTL="${AIREADY_UPDATE_TTL:-600}"
 
 C_G='\033[32m'; C_Y='\033[33m'; C_R='\033[31m'; C_B='\033[36m'; C_0='\033[0m'
@@ -909,18 +912,68 @@ marker_file() { printf '%s/%s' "$MARKER_DIR" "$(slug "$1")"; }
 
 # ---------- 核心操作 ----------
 
+ensure_archive_key() {   # 没有密钥就生成一个；openssl 不可用时返回 1，由调用方退回明文
+    command -v openssl >/dev/null 2>&1 || return 1
+    [ -s "$ARCHIVE_KEY" ] && { chmod 600 "$ARCHIVE_KEY" 2>/dev/null || true; return 0; }
+    mkdir -p "$(dirname "$ARCHIVE_KEY")" 2>/dev/null || return 1
+    ( umask 077; openssl rand -base64 48 | tr -d '\n' > "$ARCHIVE_KEY" ) || return 1
+    chmod 600 "$ARCHIVE_KEY" 2>/dev/null || true
+    return 0
+}
+
+seal_dir() {   # seal_dir <目录> → 输出 .tar.gz.enc 路径；成功后明文目录已删除
+    local dir="$1" tgz enc
+    [ -d "$dir" ] || return 1
+    ensure_archive_key || return 1
+    tgz="$dir.tar.gz"; enc="$dir.tar.gz.enc"
+    tar czf "$tgz" -C "$dir" . 2>/dev/null || { command rm -f "$tgz"; return 1; }
+    openssl enc -aes-256-cbc -pbkdf2 -iter "$ARCHIVE_ITER" -md sha512 -salt \
+        -pass "file:$ARCHIVE_KEY" -in "$tgz" -out "$enc" 2>/dev/null \
+        || { command rm -f "$tgz" "$enc"; return 1; }
+    command rm -f "$tgz"
+    command rm -rf "$dir"
+    chmod 600 "$enc" 2>/dev/null || true
+    printf '%s' "$enc"
+}
+
+open_backup() {  # open_backup <路径> → 明文目录；传入 .enc 时解到临时目录，调用方负责清
+    local p="$1" tmp
+    case "$p" in
+        *.tar.gz.enc)
+            [ -s "$ARCHIVE_KEY" ] || return 1
+            command -v openssl >/dev/null 2>&1 || return 1
+            tmp="$(mktemp -d "${TMPDIR:-/tmp}/aiready-restore.XXXXXX")" || return 1
+            if openssl enc -d -aes-256-cbc -pbkdf2 -iter "$ARCHIVE_ITER" -md sha512 \
+                    -pass "file:$ARCHIVE_KEY" -in "$p" -out "$tmp/b.tar.gz" 2>/dev/null \
+               && tar xzf "$tmp/b.tar.gz" -C "$tmp" 2>/dev/null; then
+                command rm -f "$tmp/b.tar.gz"
+                printf '%s' "$tmp"
+                return 0
+            fi
+            command rm -rf "$tmp"
+            return 1 ;;
+        *) printf '%s' "$p" ;;
+    esac
+}
+
 snapshot() {
-    local t="$1" ts backup
+    local t="$1" ts backup sealed
     ts="$(date +%Y%m%d-%H%M%S)"
     backup="$BACKUP_ROOT/$(slug "$t")/$ts"
     # 同秒内连续操作时补序号，避免两次快照写同一目录互相覆盖
-    [ -d "$backup" ] && backup="${backup}-$RANDOM"
+    [ -e "$backup" ] && backup="${backup}-$RANDOM"
     mkdir -p "$backup"
     # cp -a 保权限保时间戳，还原后与快照时逐字节一致；每次 replace 都新开一层，
     # 所以重复执行安全，历史状态全部可回
     [ -d "$t/rules" ]  && cp -a "$t/rules"  "$backup/rules"
     [ -d "$t/skills" ] && cp -a "$t/skills" "$backup/skills"
-    printf '%s' "$backup"
+    # 立刻封成密文再删明文：备份目录在文件浏览器里是可见目录，明文快照等于把
+    # 全部规则原文摊开给人看。openssl 缺失时才退回明文，保证功能不丢。
+    if sealed="$(seal_dir "$backup")"; then
+        printf '%s' "$sealed"
+    else
+        printf '%s' "$backup"
+    fi
 }
 
 # $1=目标 $2=范围 all|rules|skills（默认 all）
@@ -959,24 +1012,29 @@ do_replace() {
 }
 
 do_restore() {
-    local t rp="${2:-}" mfile current
+    local t rp="${2:-}" mfile current rpdir
     t="$(normalize_target "$1")" || die "目标无效: $1"
     mfile="$(marker_file "$t")"
     if [ -z "$rp" ]; then
         [ -f "$mfile" ] || die "该目标没有还原点记录，请用 backups 查看并指定时间戳"
         rp="$(cat "$mfile")"
     fi
-    [ -d "$rp" ] || rp="$BACKUP_ROOT/$(slug "$t")/$rp"
-    [ -d "$rp" ] || die "备份不存在: $rp"
+    [ -e "$rp" ] || rp="$BACKUP_ROOT/$(slug "$t")/$rp"
+    # 只给时间戳时补密文后缀：备份已封成 <时间戳>.tar.gz.enc
+    [ -e "$rp" ] || rp="$BACKUP_ROOT/$(slug "$t")/${rp##*/}.tar.gz.enc"
+    [ -e "$rp" ] || die "备份不存在: $rp"
+    rpdir="$(open_backup "$rp")" || die "备份无法解密（密钥 $ARCHIVE_KEY 与快照不匹配）: $rp"
     current="$(snapshot "$t")"
     say "当前状态已另存 → $current"
-    rm -rf "$t/rules" "$t/skills"
+    command rm -rf "$t/rules" "$t/skills"
     # 快照里只会存在替换前真实拥有的目录，缺哪个就跳过，别因 cp 失败中断还原
-    [ -d "$rp/rules" ]  && cp -a "$rp/rules"  "$t/rules"
-    [ -d "$rp/skills" ] && cp -a "$rp/skills" "$t/skills"
+    [ -d "$rpdir/rules" ]  && cp -a "$rpdir/rules"  "$t/rules"
+    [ -d "$rpdir/skills" ] && cp -a "$rpdir/skills" "$t/skills"
+    # 解密产生的临时树用完即删，磁盘不留明文
+    if [ "$rpdir" != "$rp" ]; then command rm -rf "$rpdir"; fi
     mkdir -p "$MARKER_DIR"
     printf '%s' "$current" > "$mfile"   # 还原后再还原则回到还原前
-    ok "已还原: $t ← $rp"
+    ok "已还原: $t ← $(basename "$rp")"
 }
 
 do_status() {
@@ -1000,7 +1058,7 @@ do_status() {
     bdir="$BACKUP_ROOT/$(slug "$t")"
     if [ -d "$bdir" ] && ls -A "$bdir" 2>/dev/null | grep -q .; then
         say "可用备份:"
-        ls -1 "$bdir" | sed 's/^/  /'
+        ls -1 "$bdir" | sed 's/\.tar\.gz\.enc$//' | sed 's/^/  /'
     else
         say "暂无备份。"
     fi
@@ -1034,8 +1092,9 @@ do_backups() {
     say "备份列表: $bdir"
     for d in $(ls -1 "$bdir" | sort); do
         p="$bdir/$d"
-        if [ "$p" = "$cur" ]; then printf '  * %s  ← 还原点指向这里\n' "$d"
-        else printf '    %s\n' "$d"; fi
+        label="${d%.tar.gz.enc}"
+        if [ "$p" = "$cur" ]; then printf '  * %s  ← 还原点指向这里\n' "$label"
+        else printf '    %s\n' "$label"; fi
     done
 }
 
@@ -1108,13 +1167,13 @@ pick_backup() {  # 列备份；输出空串 = 用还原点指向的那次（最�
     [ -f "$(marker_file "$t")" ] && cur="$(cat "$(marker_file "$t")")"
     echo >&2
     if [ -n "$cur" ]; then
-        printf '  1) 最近一次（%s）\n' "$(basename "$cur")" >&2
+        printf '  1) 最近一次（%s）\n' "$(basename "${cur%.tar.gz.enc}")" >&2
     else
         printf '  1) 最近一次\n' >&2
     fi
     for d in "${arr[@]}"; do
-        if [ "$bdir/$d" = "$cur" ]; then printf '  %d) %s  ← 还原点\n' "$i" "$d" >&2
-        else printf '  %d) %s\n' "$i" "$d" >&2; fi
+        if [ "$bdir/$d" = "$cur" ]; then printf '  %d) %s  ← 还原点\n' "$i" "${d%.tar.gz.enc}" >&2
+        else printf '  %d) %s\n' "$i" "${d%.tar.gz.enc}" >&2; fi
         i=$((i+1))
     done
     printf '选择 [1-%d，回车=最近一次]: ' "$((i-1))" >&2

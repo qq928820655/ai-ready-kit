@@ -81,7 +81,7 @@ AIREADY_SKIP_UPDATE=1 ai-ready
 
 **菜单里的联动**：`2) 替换` 成功后自动开启监控——替换等于切到改写版，理应有人守着；`3) 还原` 成功后自动关闭监控——还原等于回原始版，不该再被自动写回去。已开着的不会重复拉起，已关着的不会空转。手动开关仍在第 6 项，两处不冲突。
 
-**回车语义**：主菜单回车＝取消（不执行任何动作，直接重画菜单）；进了某一路之后，
+**备份**：每次替换前 `cp -a` 快照，立刻 `tar czf` + `openssl enc -aes-256-cbc -pbkdf2 -iter 600000` 封成 `<时间戳>.tar.gz.enc` 并删除明文目录，`backups/<目标slug>/` 下不再有可读的 `.md`；`.markers/<slug>` 指向最近还原点；`restore` 先把当前状态也快照一份，来回切可逆。密钥默认 `~/.ai-ready-archive.key`（600，kit 目录之外），可用 `AIREADY_ARCHIVE_KEY` 覆盖。
 每个子提示回车都取第一个选项，确认提示回车＝`y`：
 
 | 提示 | 回车结果 |
@@ -165,13 +165,25 @@ curl -fsSL https://raw.githubusercontent.com/qq928820655/ai-ready-kit/main/toggl
 ├── .base                       命中的下载源
 ├── .updatecheck                版本检查缓存（TS / VER）
 └── backups/
-    ├── <目标slug>/<时间戳>/     每次替换前的完整快照（cp -a，保权限保时间）
-    └── .markers/<目标slug>      指向"最近一次可还原点"
+    ├── <目标slug>/<时间戳>.tar.gz.enc   每次替换前的完整快照，AES-256 加密
+    └── .markers/<目标slug>              指向"最近一次可还原点"
 ```
 
 - 每次 `replace` 前自动快照，重复替换不会互相覆盖；
 - `restore` 会先把当前状态也快照一份，所以还原本身可再还原（来回切）；
 - 卸载只删 kit 目录内的内容，不碰任何项目的 `.ai-ready`。
+
+**备份是加密的**：快照用 `cp -a` 复制到临时目录后立刻 `tar czf` + `openssl enc -aes-256-cbc
+-pbkdf2 -iter 600000 -md sha512 -salt` 封成 `<时间戳>.tar.gz.enc`，明文目录当场删除，
+磁盘上不保留任何规则原文。密钥走 `AIREADY_ARCHIVE_KEY`，默认 `~/.ai-ready-archive.key`
+（`umask 077` 生成 48 字节随机 base64，`chmod 600`），落在 kit 目录之外，不进备份、不进仓库。
+
+`backups/` 在文件浏览器里是可见目录，此前用 `cp -a` 落明文，展开就能直接读到
+`agent-identity.md`、`guardrail.md` 等全部规则原文。改成密文后同一目录只会看到
+`20261209-060252.tar.gz.enc` 这类文件，`file` 显示为 `openssl enc'd data with salted password`。
+
+`restore` 支持两种传参，都能命中密文：给完整路径，或只给时间戳（自动补 `.tar.gz.enc` 后缀）。
+解密临时目录用完即删，`openssl` 缺失时退回明文快照并打印一行提示，保证功能不丢。
 
 `new/rules/` 共 33 个规则文件。2026-12-09 并入平台模板新增的 13 条，同时把重复命名与冲突条款收敛：删除 `global-dep-install.md`（与 `global-package-install.md` 逐字节相同）、`go-mod-credential-ix.md`（与 `-fix` 仅差一行表述）、`__guardrail__.md`（并入 `guardrail.md`）、`system-admin-commands.md`（并入 `no-system-admin-commands.md`）。
 其中 `content-standard.md`、`host-environment.md`、`casual-chat.md` 是平台原文没有、我们自建的三条，

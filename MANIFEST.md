@@ -64,7 +64,7 @@
 
 ## 五、工具包 v2026111701 行为
 
-配套脚本 `toggle-ai-ready.sh`（68KB，v2026120903）+ 载荷 `ai-ready-payload.tar.gz`（67KB，解包为 `new/`，37 个文件 / 33 条 rules）。
+配套脚本 `toggle-ai-ready.sh`（68KB，v2026120904）+ 载荷 `ai-ready-payload.tar.gz`（67KB，解包为 `new/`，37 个文件 / 33 条 rules）。
 
 **菜单结构**：主菜单 6 项 —— 目标与状态 / 替换 / 还原 / 版本与更新 / 维护 / 实时监控。范围选择（全部 vs 仅 rules vs 仅 skills）、备份选择（最近一次 vs 指定）都下沉到二级，避免主菜单堆十几项。命令行子命令不受影响，仍可单独调用。
 
